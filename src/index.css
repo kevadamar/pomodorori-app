@@ -1,0 +1,83 @@
+@import '@fontsource/space-grotesk/400.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/700.css';
+
+:root {
+  --bg: #0e0e10;
+  --surface: #18181b;
+  --surface-raised: #1e1e22;
+  --surface-input: #111113;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text-primary: #ececef;
+  --text-secondary: #9898a0;
+  --text-tertiary: #5a5a64;
+  --accent: #e8604c;
+  --accent-soft: rgba(232, 96, 76, 0.12);
+  --accent-short: #3eb89c;
+  --accent-short-soft: rgba(62, 184, 156, 0.12);
+  --accent-long: #d4a54a;
+  --accent-long-soft: rgba(212, 165, 74, 0.12);
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+
+  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--text-secondary);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100svh;
+  background: var(--bg);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  appearance: none;
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input {
+  appearance: none;
+  font-size: 16px; /* prevent iOS auto-zoom on focus */
+}
+
+h1, h2, h3, p {
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+}
