@@ -47,3 +47,28 @@ export interface PomodoroPreset {
 }
 
 export type NotificationState = NotificationPermission | 'unsupported'
+
+export type BehaviorEventType =
+  | 'app_opened'
+  | 'session_started'
+  | 'session_paused'
+  | 'session_reset'
+  | 'session_completed'
+  | 'session_skipped'
+  | 'mode_selected'
+  | 'settings_updated'
+
+export interface BehaviorEventPayload {
+  eventType: BehaviorEventType
+  occurredAt: number
+  mode: TimerMode
+  intention: string
+  remainingSeconds: number
+  completedFocusSessions: number
+  settings: PomodoroSettings
+  metadata?: Record<string, unknown>
+}
+
+export interface BehaviorEventRecord extends BehaviorEventPayload {
+  id: number
+}

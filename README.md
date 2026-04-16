@@ -17,6 +17,7 @@ Aplikasi ini tetap memakai UI web yang sama, jadi satu codebase tetap bisa melay
 - Auto-start untuk break atau sesi fokus berikutnya
 - Notifikasi browser saat sesi selesai
 - Bunyi penanda selesai sesi
+- Riwayat perilaku penggunaan tersimpan ke SQLite lokal saat berjalan di shell Tauri
 - State timer tersimpan di browser, sehingga tetap aman saat refresh
 - Siap di-install sebagai PWA
 - Siap dijalankan sebagai native macOS app dengan Tauri
@@ -28,6 +29,7 @@ Aplikasi ini tetap memakai UI web yang sama, jadi satu codebase tetap bisa melay
 - TypeScript
 - Vite
 - Tauri v2
+- SQLite lokal via `rusqlite` di backend Tauri
 - CSS custom styling
 - Service Worker manual untuk offline caching dasar
 - Web App Manifest untuk instalasi PWA
@@ -254,7 +256,7 @@ Kenapa mode ini lebih cocok untuk macOS:
 
 ## Penyimpanan Data
 
-Data disimpan secara lokal di browser menggunakan `localStorage`, termasuk:
+Data state utama tetap disimpan secara lokal di browser menggunakan `localStorage`, termasuk:
 
 - mode aktif
 - sisa waktu timer
@@ -270,7 +272,37 @@ Artinya:
 - data tidak otomatis sinkron antar device
 - jika browser storage dibersihkan, data ikut hilang
 
-Pada mode Tauri, data masih tetap disimpan di layer webview lokal, jadi perilakunya tetap mirip dengan web app saat ini.
+Pada mode Tauri, aplikasi sekarang juga menyimpan event perilaku ke database SQLite lokal terpisah untuk kebutuhan analitik dan rekomendasi di tahap berikutnya.
+
+Event yang saat ini direkam meliputi:
+
+- app dibuka
+- sesi dimulai
+- sesi dijeda
+- sesi di-reset
+- sesi selesai
+- sesi dilewati
+- mode diganti
+- pengaturan timer diubah
+
+Setiap event menyimpan konteks penting seperti:
+
+- timestamp event
+- mode aktif
+- intention aktif
+- sisa durasi saat event terjadi
+- jumlah sesi fokus yang sudah selesai
+- snapshot pengaturan timer
+- metadata tambahan seperti next mode atau perubahan setting
+
+Lokasi database SQLite pada Tauri:
+
+- macOS: biasanya di `~/Library/Application Support/com.kevai.pulsefocusstudio/behavior-history.sqlite3`
+
+Ini memberi dua layer persistence yang berbeda:
+
+- `localStorage` untuk restore state timer dan statistik UI
+- SQLite lokal untuk event history yang nanti bisa dipakai training model, analitik, atau recommendation engine
 
 ## Struktur Folder Penting
 

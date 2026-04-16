@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 
 import { playCompletionTone } from '../lib/audio'
+import { recordBehaviorEvent } from '../lib/behaviorHistory'
 import {
   clearScheduledCompletionNotification,
   createScheduledNotificationId,
@@ -21,6 +22,8 @@ import {
   skipToNextSession,
 } from '../lib/pomodoro'
 import type {
+  BehaviorEventPayload,
+  BehaviorEventType,
   NotificationState,
   PomodoroSettings,
   PomodoroSnapshot,
@@ -179,8 +182,26 @@ export function usePomodoro() {
   const [state, dispatch] = useReducer(reducer, undefined, loadSnapshot)
   const [notificationState, setNotificationState] = useState<NotificationState>(getNotificationState)
   const completionLockRef = useRef(false)
+  const initialSnapshotRef = useRef(state)
   const notificationSyncTokenRef = useRef(0)
   const scheduledNotificationIdRef = useRef<number | null>(null)
+
+  function logBehaviorEvent(
+    eventType: BehaviorEventType,
+    overrides: Partial<Omit<BehaviorEventPayload, 'eventType'>> = {},
+  ) {
+    void recordBehaviorEvent({
+      eventType,
+      occurredAt: overrides.occurredAt ?? Date.now(),
+      mode: overrides.mode ?? state.mode,
+      intention: overrides.intention ?? state.intention,
+      remainingSeconds: overrides.remainingSeconds ?? state.remainingSeconds,
+      completedFocusSessions:
+        overrides.completedFocusSessions ?? state.completedFocusSessions,
+      settings: overrides.settings ?? state.settings,
+      metadata: overrides.metadata,
+    })
+  }
 
   const notifySessionCompletion = useEffectEvent(
     (completedMode: TimerMode, nextMode: TimerMode) => {
@@ -211,8 +232,22 @@ export function usePomodoro() {
       state.completedFocusSessions,
       state.settings,
     )
+    const shouldAutoStartNextSession =
+      nextMode === 'focus' ? state.settings.autoStartFocus : state.settings.autoStartBreaks
+    const nextCompletedFocusSessions =
+      state.mode === 'focus' ? state.completedFocusSessions + 1 : state.completedFocusSessions
 
     notifySessionCompletion(state.mode, nextMode)
+    logBehaviorEvent('session_completed', {
+      occurredAt: timestamp,
+      remainingSeconds: 0,
+      completedFocusSessions: nextCompletedFocusSessions,
+      metadata: {
+        nextMode,
+        sessionLengthSeconds: getSessionSeconds(state.mode, state.settings),
+        autoStartedNextSession: shouldAutoStartNextSession,
+      },
+    })
     dispatch({ type: 'complete', now: timestamp })
 
     window.setTimeout(() => {
@@ -227,6 +262,24 @@ export function usePomodoro() {
 
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [state])
+
+  useEffect(() => {
+    const initialSnapshot = initialSnapshotRef.current
+
+    void recordBehaviorEvent({
+      eventType: 'app_opened',
+      occurredAt: Date.now(),
+      mode: initialSnapshot.mode,
+      intention: initialSnapshot.intention,
+      remainingSeconds: initialSnapshot.remainingSeconds,
+      completedFocusSessions: initialSnapshot.completedFocusSessions,
+      settings: initialSnapshot.settings,
+      metadata: {
+        isRunning: initialSnapshot.isRunning,
+        restoredEndsAt: initialSnapshot.endsAt,
+      },
+    })
+  }, [])
 
   useEffect(() => {
     void getCurrentNotificationState().then((permission) => {
@@ -302,7 +355,14 @@ export function usePomodoro() {
     return () => {
       notificationSyncTokenRef.current += 1
     }
-  }, [notificationState, state.endsAt, state.isRunning, state.mode])
+  }, [
+    notificationState,
+    state.completedFocusSessions,
+    state.endsAt,
+    state.isRunning,
+    state.mode,
+    state.settings,
+  ])
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -320,30 +380,99 @@ export function usePomodoro() {
   }
 
   function start() {
-    dispatch({ type: 'start', now: Date.now() })
+    if (state.isRunning) {
+      return
+    }
+
+    const now = Date.now()
+
+    logBehaviorEvent('session_started', {
+      occurredAt: now,
+      metadata: {
+        plannedEndAt: now + state.remainingSeconds * 1000,
+        sessionLengthSeconds: getSessionSeconds(state.mode, state.settings),
+      },
+    })
+    dispatch({ type: 'start', now })
   }
 
   function pause() {
-    dispatch({ type: 'pause', now: Date.now() })
+    if (!state.isRunning || state.endsAt === null) {
+      return
+    }
+
+    const now = Date.now()
+
+    logBehaviorEvent('session_paused', {
+      occurredAt: now,
+      metadata: {
+        plannedEndAt: state.endsAt,
+      },
+    })
+    dispatch({ type: 'pause', now })
   }
 
   function reset() {
+    logBehaviorEvent('session_reset', {
+      metadata: {
+        resetToSeconds: getSessionSeconds(state.mode, state.settings),
+      },
+    })
     dispatch({ type: 'reset' })
   }
 
   function selectMode(mode: TimerMode) {
+    if (mode === state.mode) {
+      return
+    }
+
+    logBehaviorEvent('mode_selected', {
+      mode,
+      remainingSeconds: getSessionSeconds(mode, state.settings),
+      metadata: {
+        previousMode: state.mode,
+      },
+    })
+
     startTransition(() => {
       dispatch({ type: 'selectMode', mode })
     })
   }
 
   function updateSettings(changes: Partial<PomodoroSettings>) {
+    const effectiveChanges = Object.fromEntries(
+      Object.entries(changes).filter(([key, value]) => {
+        return state.settings[key as keyof PomodoroSettings] !== value
+      }),
+    ) as Partial<PomodoroSettings>
+
+    if (Object.keys(effectiveChanges).length === 0) {
+      return
+    }
+
+    const nextSettings = {
+      ...state.settings,
+      ...effectiveChanges,
+    }
+
+    logBehaviorEvent('settings_updated', {
+      settings: nextSettings,
+      metadata: {
+        changes: effectiveChanges,
+      },
+    })
+
     startTransition(() => {
-      dispatch({ type: 'updateSettings', changes, now: Date.now() })
+      dispatch({ type: 'updateSettings', changes: effectiveChanges, now: Date.now() })
     })
   }
 
   function skip() {
+    logBehaviorEvent('session_skipped', {
+      metadata: {
+        nextMode: state.mode === 'focus' ? 'shortBreak' : 'focus',
+      },
+    })
     dispatch({ type: 'skip' })
   }
 
